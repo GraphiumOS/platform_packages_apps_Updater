@@ -1,23 +1,17 @@
 package app.seamlessupdate.client;
 
-import android.net.Network;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.UserManager;
-import android.util.Log;
 import android.view.MenuItem;
-import android.app.job.JobInfo;
-import android.app.AlertDialog;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.preference.PreferenceManager;
-import androidx.preference.Preference;
 import androidx.preference.ListPreference;
+import androidx.preference.Preference;
+import androidx.preference.PreferenceManager;
 import androidx.preference.TwoStatePreference;
 
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
@@ -33,7 +27,21 @@ public class Settings extends CollapsingToolbarBaseActivity {
     private static final String KEY_REQUIRES_CHARGING = "requires_charging";
     private static final String KEY_IDLE_REBOOT = "idle_reboot";
     private static final String KEY_CHECK_FOR_UPDATES = "check_for_updates";
+    private static final String KEY_LOCAL_UPDATE_SETTINGS = "local_update_settings";
     static final String KEY_WAITING_FOR_REBOOT = "waiting_for_reboot";
+    static final String KEY_LAST_UPDATE_URL = "last_update_url";
+    static final String KEY_AUTO_CHECK_WIFI = "auto_check_on_wifi";
+    static final String KEY_LAST_CHECK_TIME = "last_check_time";
+    static final String KEY_LAST_UPDATE_TIME = "last_update_time";
+    static final String KEY_LAST_SEEN_BUILD = "last_seen_build";
+    static final String KEY_SCHEDULED_REBOOT_TIME = "scheduled_reboot_time";
+    static final String KEY_PENDING_UPDATE_BUILD = "pending_update_build";
+    static final String KEY_PENDING_UPDATE_SIZE = "pending_update_size";
+    static final String KEY_PENDING_UPDATE_TIMESTAMP = "pending_update_timestamp";
+    static final String KEY_PENDING_UPDATE_WHATS_NEW = "pending_update_whats_new";
+    static final String KEY_PENDING_UPDATE_INCREMENTAL = "pending_update_incremental";
+    static final String KEY_PENDING_UPDATE_PATCH = "pending_update_patch";
+    static final String KEY_PENDING_UPDATE_SOURCE = "pending_update_source";
 
     static SharedPreferences getPreferences(final Context context) {
         final Context deviceContext = context.createDeviceProtectedStorageContext();
@@ -82,6 +90,22 @@ public class Settings extends CollapsingToolbarBaseActivity {
                 Boolean.parseBoolean(context.getString(R.string.idle_reboot_default)));
     }
 
+    static boolean getAutoCheckOnWifi(final Context context) {
+        return getPreferences(context).getBoolean(KEY_AUTO_CHECK_WIFI, true);
+    }
+
+    static void clearPendingUpdateMetadata(final Context context) {
+        getPreferences(context).edit()
+                .remove(KEY_PENDING_UPDATE_BUILD)
+                .remove(KEY_PENDING_UPDATE_SIZE)
+                .remove(KEY_PENDING_UPDATE_TIMESTAMP)
+                .remove(KEY_PENDING_UPDATE_INCREMENTAL)
+                .remove(KEY_PENDING_UPDATE_PATCH)
+                .remove(KEY_PENDING_UPDATE_SOURCE)
+                .remove(KEY_PENDING_UPDATE_WHATS_NEW)
+                .apply();
+    }
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -95,7 +119,6 @@ public class Settings extends CollapsingToolbarBaseActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-        // Closes the activity when the up action is clicked
         if (item.getItemId() == android.R.id.home) {
             finish();
             return true;
@@ -105,21 +128,6 @@ public class Settings extends CollapsingToolbarBaseActivity {
 
     public static class SettingsFragment extends PreferenceFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
-        private static String TAG = "SettingsFragment";
-
-        private void showAlertDialogForMismatchedNetwork(final Context context, final Network network, final int messageId) {
-            new AlertDialog.Builder(context)
-                .setTitle(android.R.string.dialog_alert_title)
-                .setMessage(messageId)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    final var intent = new Intent(context, Service.class);
-                    intent.putExtra(Service.INTENT_EXTRA_IS_USER_INITIATED, true);
-                    intent.putExtra(Service.INTENT_EXTRA_NETWORK, network);
-                    context.startForegroundService(intent);
-                })
-                .setNegativeButton(android.R.string.cancel, (dialog, which) -> {})
-                .show();
-        }
 
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
@@ -127,31 +135,12 @@ public class Settings extends CollapsingToolbarBaseActivity {
             setPreferencesFromResource(R.xml.settings, rootKey);
 
             requirePreference(KEY_CHECK_FOR_UPDATES).setOnPreferenceClickListener(pref -> {
-                final Context context = requireContext();
-                if (!getPreferences(context).getBoolean(KEY_WAITING_FOR_REBOOT, false)) {
-                    final ConnectivityManager connectivityManager = context.getSystemService(ConnectivityManager.class);
-                    final Network network = connectivityManager.getActiveNetwork();
-                    if (network == null) {
-                        Log.w(TAG, "checkForUpdates.onClickListener – network will be unavailable");
-                    } else {
-                        final int networkType = Settings.getNetworkType(context);
-                        final NetworkCapabilities networkCapabilities = connectivityManager.getNetworkCapabilities(network);
-                        if (networkCapabilities != null && networkType == JobInfo.NETWORK_TYPE_UNMETERED 
-                            && !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
-                                showAlertDialogForMismatchedNetwork(context, network, R.string.alert_metered_network);
-                                return true;
-                        }
-                        if (networkCapabilities != null && networkType == JobInfo.NETWORK_TYPE_NOT_ROAMING 
-                            && !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)) {
-                                showAlertDialogForMismatchedNetwork(context, network, R.string.alert_roaming_network);
-                                return true;
-                        }
-                    }
-                    final var intent = new Intent(context, Service.class);
-                    intent.putExtra(Service.INTENT_EXTRA_IS_USER_INITIATED, true);
-                    intent.putExtra(Service.INTENT_EXTRA_NETWORK, network);
-                    context.startForegroundService(intent);
-                }
+                startActivity(new Intent(requireContext(), UpdateCheckActivity.class));
+                return true;
+            });
+
+            requirePreference(KEY_LOCAL_UPDATE_SETTINGS).setOnPreferenceClickListener(pref -> {
+                startActivity(new Intent(requireContext(), LocalUpdateSettingsActivity.class));
                 return true;
             });
 
@@ -165,8 +154,6 @@ public class Settings extends CollapsingToolbarBaseActivity {
             });
 
             updateAndReturnSecurityPreviewPreference().setOnPreferenceChangeListener((pref, newValue) -> {
-                // This preference is intentionally marked as persistent=false in XML to avoid
-                // automatic clobbering of the default value. Handle persistence manually.
                 Context context = requireContext();
                 SharedPreferences prefs = getPreferences(context);
                 boolean res = prefs.edit()
@@ -214,9 +201,22 @@ public class Settings extends CollapsingToolbarBaseActivity {
             getPreferenceManager().getSharedPreferences().registerOnSharedPreferenceChangeListener(this);
             final ListPreference networkType = (ListPreference) findPreference(KEY_NETWORK_TYPE);
             networkType.setValue(Integer.toString(getNetworkType(requireContext())));
-            // User can open updater settings and then open security preview settings from the
-            // notification.
             updateAndReturnSecurityPreviewPreference();
+            updateCheckPreferenceSummary();
+        }
+
+        private void updateCheckPreferenceSummary() {
+            final Preference pref = findPreference(KEY_CHECK_FOR_UPDATES);
+            if (pref == null) return;
+            final Context ctx = requireContext();
+            final SharedPreferences prefs = getPreferences(ctx);
+            if (prefs.getBoolean(KEY_WAITING_FOR_REBOOT, false)) {
+                pref.setSummary(R.string.uc_ready_reboot_title);
+            } else if (Service.UPDATE_PATH.isFile() && Service.UPDATE_PATH.length() > 1024) {
+                pref.setSummary(R.string.uc_downloaded_title);
+            } else {
+                pref.setSummary(R.string.check_for_updates_summary);
+            }
         }
 
         @Override

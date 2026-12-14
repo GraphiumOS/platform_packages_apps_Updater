@@ -49,9 +49,10 @@ public class Service extends IntentService {
     private static final int CONNECT_TIMEOUT = 30000;
     private static final int READ_TIMEOUT = 30000;
     private static final File CARE_MAP_PATH = new File("/data/ota_package/care_map.pb");
-    private static final File UPDATE_PATH = new File("/data/ota_package/update.zip");
+    static final File UPDATE_PATH = new File("/data/ota_package/update.zip");
     private static final String PREFERENCE_DOWNLOAD_FILE = "download_file";
     private static final String PREFERENCE_FAILED_INCREMENTAL = "failed_incremental";
+    static final String EXTRA_LOCAL_UPDATE = "local_update";
     private static final int HTTP_RANGE_NOT_SATISFIABLE = 416;
     private static final int UPDATE_ENGINE_DOWNLOAD_STATE_INITIALIZATION_ERROR = 20;
 
@@ -82,6 +83,7 @@ public class Service extends IntentService {
     private void applyUpdate(final boolean streaming, final long payloadOffset,
             final String[] headerKeyValuePairs, final boolean incremental) throws IOException {
         notificationHandler.showInstallNotification(0);
+        UpdateStateBus.post(UpdateStateBus.Stage.INSTALLING, 0, null);
 
         final CountDownLatch monitor = new CountDownLatch(1);
         final UpdateEngine engine = new UpdateEngine();
@@ -91,12 +93,16 @@ public class Service extends IntentService {
             @Override
             public void onStatusUpdate(int status, float percent) {
                 Log.d(TAG, "onStatusUpdate: " + status + ", " + percent * 100 + "%");
+                final int pct = Math.round(percent * 100);
                 if (status == UpdateStatusConstants.DOWNLOADING) {
-                    notificationHandler.showInstallNotification(Math.round(percent * 100));
+                    notificationHandler.showInstallNotification(pct);
+                    UpdateStateBus.post(UpdateStateBus.Stage.INSTALLING, pct, null);
                 } else if (status == UpdateStatusConstants.VERIFYING) {
-                    notificationHandler.showValidateNotification(Math.round(percent * 100));
+                    notificationHandler.showValidateNotification(pct);
+                    UpdateStateBus.post(UpdateStateBus.Stage.VALIDATING, pct, null);
                 } else if (status == UpdateStatusConstants.FINALIZING) {
-                    notificationHandler.showFinalizeNotification(Math.round(percent * 100));
+                    notificationHandler.showFinalizeNotification(pct);
+                    UpdateStateBus.post(UpdateStateBus.Stage.FINALIZING, pct, null);
                 }
             }
 
@@ -152,9 +158,11 @@ public class Service extends IntentService {
             final String targetIncremental) throws IOException, GeneralSecurityException {
         try {
             notificationHandler.showVerifyNotification(0);
+            UpdateStateBus.post(UpdateStateBus.Stage.VERIFYING, 0, null);
             RecoverySystem.verifyPackage(UPDATE_PATH, (int progress) -> {
                 Log.d(TAG, "verifyPackage: " + progress + "%");
                 notificationHandler.showVerifyNotification(progress);
+                UpdateStateBus.post(UpdateStateBus.Stage.VERIFYING, progress, null);
             }, null);
         } catch (final GeneralSecurityException e) {
             UPDATE_PATH.delete();
@@ -255,12 +263,55 @@ public class Service extends IntentService {
         if (Settings.getIdleReboot(this)) {
             IdleReboot.schedule(this);
         }
+        UpdateStateBus.post(UpdateStateBus.Stage.READY_TO_REBOOT, 100, null);
+        UpdateStatusProvider.publishWaitingForReboot(this);
+        NotificationHandler.cancelUpdateAvailableNotification(this);
         notificationHandler.showRebootNotification();
     }
+    private void handleLocalUpdate()
+            throws IOException, GeneralSecurityException    {
 
+        notificationHandler.start();
+
+        try (ZipFile zipFile = new ZipFile(UPDATE_PATH)) {
+
+            ZipEntry metadata =
+                    getEntry(zipFile,
+                            "META-INF/com/android/metadata");
+
+            long timestamp = 0;
+            String incremental = null;
+
+            try (BufferedReader reader =
+                         new BufferedReader(
+                                 new InputStreamReader(
+                                         zipFile.getInputStream(metadata)))) {
+
+                for (String line;
+                        (line = reader.readLine()) != null; ) {
+
+                    String[] pair = line.split("=");
+
+                    if ("post-timestamp".equals(pair[0])) {
+                        timestamp = Long.parseLong(pair[1]);
+                    } else if ("post-build-incremental"
+                            .equals(pair[0])) {
+                        incremental = pair[1];
+                    }
+                }
+            }
+
+            onDownloadFinished(
+                    false,
+                    timestamp,
+                    incremental);
+        }
+    }
     @Override
     protected void onHandleIntent(final Intent intent) {
         Log.d(TAG, "onHandleIntent");
+
+
 
         final Network network = intent.getParcelableExtra(INTENT_EXTRA_NETWORK, Network.class);
         final var serviceIsUserInitiated = intent.getBooleanExtra(INTENT_EXTRA_IS_USER_INITIATED, false);
@@ -278,6 +329,13 @@ public class Service extends IntentService {
                 return;
             }
             final SharedPreferences preferences = Settings.getPreferences(this);
+            boolean localUpdate =
+                    intent.getBooleanExtra(EXTRA_LOCAL_UPDATE, false);
+
+            if (localUpdate) {
+                handleLocalUpdate();
+                return;
+            }
             if (preferences.getBoolean(Settings.KEY_WAITING_FOR_REBOOT, false)) {
                 Log.d(TAG, "updated already, waiting for reboot");
                 return;
@@ -287,6 +345,13 @@ public class Service extends IntentService {
 
             if (network == null) {
                 throw new IOException("Network is unavailable");
+            }
+
+            // Zero-config: look for an OTA server (ota-server.py) on the local Wi-Fi first.
+            if (LanUpdate.tryDownload(this, network, UPDATE_PATH)) {
+                mUpdating = false;
+                handleLocalUpdate();
+                return;
             }
 
             final String channel = SystemProperties.get("sys.update.channel", Settings.getChannel(this));
@@ -422,6 +487,7 @@ public class Service extends IntentService {
         } catch (GeneralSecurityException | IOException | ServiceSpecificException e) {
             Log.e(TAG, "failed to download and install update", e);
             notificationHandler.showFailureNotification(e.getMessage());
+            UpdateStateBus.post(UpdateStateBus.Stage.ERROR, 0, e.getMessage());
             mUpdating = false;
             if (serviceIsUserInitiated) {
                 // Either the user will try again immediately or the already scheduled periodic

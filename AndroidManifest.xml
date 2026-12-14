@@ -60,6 +60,16 @@
                 android:directBootAware="true"
                 android:exported="false" />
 
+        <receiver android:name=".WifiChangeReceiver"
+                android:directBootAware="true"
+                android:exported="false" />
+
+        <provider android:name=".UpdateStatusProvider"
+                android:authorities="app.seamlessupdate.client.status"
+                android:directBootAware="true"
+                android:exported="true"
+                android:readPermission="app.seamlessupdate.client.OPEN_SETTINGS" />
+
         <activity android:name=".Settings"
                 android:launchMode="singleTop"
                 android:label="@string/settings_title"
@@ -74,6 +84,24 @@
                 <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".UpdateCheckActivity"
+                android:launchMode="singleTop"
+                android:label="@string/uc_activity_title"
+                android:excludeFromRecents="true"
+                android:permission="app.seamlessupdate.client.OPEN_SETTINGS"
+                android:exported="true">
+            <intent-filter>
+                <action android:name="app.seamlessupdate.client.UPDATE_CENTER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".LocalUpdateSettingsActivity"
+                android:launchMode="singleTop"
+                android:label="@string/local_updates_title"
+                android:excludeFromRecents="true"
+                android:exported="false" />
 
         <activity android:name=".SecurityPreviewSettings"
             android:launchMode="singleTop"

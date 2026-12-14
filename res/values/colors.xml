@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="update_card_bg">@android:color/system_neutral1_50</color>
+    <color name="update_card_stroke">@android:color/system_neutral2_100</color>
+    <color name="update_badge_bg">@android:color/system_accent1_100</color>
+    <color name="update_badge_text">@android:color/system_accent1_700</color>
+    <color name="update_accent">@android:color/system_accent1_600</color>
+    <color name="update_accent_soft">@android:color/system_accent1_200</color>
+    <color name="update_on_accent">#FFFFFF</color>
+    <color name="update_tonal_bg">@android:color/system_accent2_100</color>
+    <color name="update_tonal_text">@android:color/system_accent2_800</color>
+    <color name="update_wave_track">@android:color/system_neutral2_100</color>
+    <color name="update_success">#1E8E3E</color>
+    <color name="update_error">#D93025</color>
+    <color name="update_divider">@android:color/system_neutral2_100</color>
+</resources>

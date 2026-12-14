@@ -29,16 +29,19 @@ public class NotificationHandler {
     private static final int NOTIFICATION_ID_REBOOT = 2;
     private static final int NOTIFICATION_ID_FAILURE = 3;
     private static final int NOTIFICATION_ID_UPDATED = 4;
+    private static final int NOTIFICATION_ID_AVAILABLE = 5;
     private static final int MAX_NOTIFICATION_ID_FOR_SERVICE = NOTIFICATION_ID_UPDATED;
     private static final int NOTIFICATION_ID_SET_SECURITY_PREVIEW = 1000;
     private static final String NOTIFICATION_CHANNEL_ID_PROGRESS = "progress";
     private static final String NOTIFICATION_CHANNEL_ID_REBOOT = "updates2";
     private static final String NOTIFICATION_CHANNEL_ID_FAILURE = "failure";
     private static final String NOTIFICATION_CHANNEL_ID_UPDATED = "updated";
+    private static final String NOTIFICATION_CHANNEL_ID_AVAILABLE = "update_available";
     private static final String NOTIFICATION_CHANNEL_ID_SET_SECURITY_PREVIEW = "set_security_preview";
     private static final int PENDING_REBOOT_ID = 1;
     private static final int PENDING_SETTINGS_ID = 2;
     private static final int PENDING_SECURITY_PREVIEW_SETTINGS_ID = 3;
+    private static final int PENDING_UPDATE_AVAILABLE_ID = 4;
 
     private final Service service;
     private final NotificationManager notificationManager;
@@ -76,6 +79,11 @@ public class NotificationHandler {
         updated.setShowBadge(false);
         updated.setBlockable(true);
         channels.add(updated);
+
+        final NotificationChannel available = new NotificationChannel(NOTIFICATION_CHANNEL_ID_AVAILABLE,
+                context.getString(R.string.notification_channel_available), IMPORTANCE_HIGH);
+        available.setBlockable(true);
+        channels.add(available);
 
         final NotificationChannel setSecurityPreview = new NotificationChannel(NOTIFICATION_CHANNEL_ID_SET_SECURITY_PREVIEW,
                 context.getString(R.string.notification_channel_set_security_preview), IMPORTANCE_HIGH);
@@ -137,6 +145,7 @@ public class NotificationHandler {
                 .setContentIntent(getPendingSettingsIntent())
                 .setContentTitle(service.getString(R.string.notification_updated_title))
                 .setContentText(service.getString(R.string.notification_updated_text, channelText))
+                .setAutoCancel(true)
                 .setShowWhen(true)
                 .setSmallIcon(R.drawable.security_update_good_fill0_wght400_grad0_opsz48)
                 .build());
@@ -171,7 +180,8 @@ public class NotificationHandler {
     }
 
     void cancelProgressNotification() {
-        service.stopForeground(true);
+        service.stopForeground(Service.STOP_FOREGROUND_REMOVE);
+        notificationManager.cancel(NOTIFICATION_ID_PROGRESS);
     }
 
     void showRebootNotification() {
@@ -229,6 +239,7 @@ public class NotificationHandler {
                 .setContentText(styledText)
                 .setStyle(new Notification.BigTextStyle()
                     .bigText(styledText))
+                .setAutoCancel(true)
                 .setShowWhen(true)
                 .setSmallIcon(R.drawable.security_update_warning_fill0_wght400_grad0_opsz48)
                 .build());
@@ -236,7 +247,39 @@ public class NotificationHandler {
 
     private PendingIntent getPendingSettingsIntent() {
         return PendingIntent.getActivity(service, PENDING_SETTINGS_ID, new Intent(service,
-                Settings.class), PendingIntent.FLAG_IMMUTABLE);
+                UpdateCheckActivity.class), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void showUpdateAvailableNotification(@NonNull Context context, @NonNull LanUpdate.Offer offer) {
+        final var nm = context.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        final PendingIntent pi = PendingIntent.getActivity(
+                context,
+                PENDING_UPDATE_AVAILABLE_ID,
+                new Intent(context, UpdateCheckActivity.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        final String sizePart = offer.sizeBytes > 0
+                ? " · " + android.text.format.Formatter.formatShortFileSize(context, offer.sizeBytes)
+                : "";
+        final String text = context.getString(
+                R.string.notification_available_text,
+                offer.build != null && !offer.build.isEmpty() ? offer.build : offer.file,
+                sizePart);
+        nm.notify(NOTIFICATION_ID_AVAILABLE, new Notification.Builder(context, NOTIFICATION_CHANNEL_ID_AVAILABLE)
+                .setContentIntent(pi)
+                .setContentTitle(context.getString(R.string.notification_available_title))
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setShowWhen(true)
+                .setSmallIcon(R.drawable.system_update_fill0_wght400_grad0_opsz48)
+                .build());
+    }
+
+    static void cancelUpdateAvailableNotification(@NonNull Context context) {
+        final var nm = context.getSystemService(NotificationManager.class);
+        if (nm != null) {
+            nm.cancel(NOTIFICATION_ID_AVAILABLE);
+        }
     }
 
     static void showSetSecurityPreviewNotification(@NonNull Context context) {

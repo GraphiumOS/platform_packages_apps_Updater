@@ -63,4 +63,98 @@ The only difference between regular releases and security preview releases are t
     <string name="save">Save</string>
     <string name="alert_metered_network">You\'re connected to a metered network. Continuing may use mobile data and result in extra charges. Proceed?</string>
     <string name="alert_roaming_network">You\'re on a roaming network. Continuing may incur additional data charges. Proceed?</string>
+
+    <!-- Update Center UI -->
+    <string name="uc_activity_title">System update</string>
+    <string name="uc_checking_title">Checking for updates…</string>
+    <string name="uc_checking_subtitle">Scanning local network and release channel</string>
+    <string name="uc_up_to_date_title">Your system is up to date</string>
+    <string name="uc_up_to_date_subtitle">GraphiumOS is running the latest available build</string>
+    <string name="uc_available_title">System update available</string>
+    <string name="uc_available_subtitle">A newer GraphiumOS build is ready to download</string>
+    <string name="uc_downloading_title">Downloading update…</string>
+    <string name="uc_downloaded_title">Update ready to install</string>
+    <string name="uc_downloaded_subtitle">Downloaded and verified on device. Choose when to install.</string>
+    <string name="uc_verifying_title">Verifying package…</string>
+    <string name="uc_verifying_subtitle">Checking cryptographic signature and package integrity</string>
+    <string name="uc_installing_title">Installing update…</string>
+    <string name="uc_installing_subtitle">Writing update to inactive slot. You can keep using your device.</string>
+    <string name="uc_validating_title">Validating partitions…</string>
+    <string name="uc_validating_subtitle">Confirming updated system partitions</string>
+    <string name="uc_finalizing_title">Finalizing update…</string>
+    <string name="uc_finalizing_subtitle">Preparing system for restart</string>
+    <string name="uc_ready_reboot_title">Restart to finish updating</string>
+    <string name="uc_ready_reboot_subtitle">The update is installed and will activate after a restart</string>
+    <string name="uc_error_title">Update check couldn\'t complete</string>
+    <string name="uc_no_network">No active network connection. Connect to Wi-Fi or mobile data and try again.</string>
+
+    <string name="uc_stage_downloading">DOWNLOADING</string>
+    <string name="uc_stage_verifying">VERIFYING</string>
+    <string name="uc_stage_installing">INSTALLING</string>
+    <string name="uc_stage_validating">VALIDATING</string>
+    <string name="uc_stage_finalizing">FINALIZING</string>
+
+    <string name="uc_check_again">Check for updates</string>
+    <string name="uc_download_update">Download update</string>
+    <string name="uc_cancel_download">Cancel download</string>
+    <string name="uc_install_now">Install now</string>
+    <string name="uc_install_later">Install later</string>
+    <string name="uc_discard_update">Discard</string>
+    <string name="uc_restart_now">Restart now</string>
+    <string name="uc_schedule_restart">Schedule restart</string>
+    <string name="uc_later">Later</string>
+    <string name="uc_cancel_schedule">Cancel</string>
+
+    <string name="uc_next_update_heading">Available update</string>
+    <string name="uc_current_system_heading">Current system</string>
+    <string name="uc_whats_new_heading">What\'s new</string>
+    <string name="uc_whats_new_current_heading">What\'s new in this release</string>
+    <string name="uc_badge_incremental">Incremental</string>
+    <string name="uc_badge_full">Full OTA</string>
+
+    <string name="uc_label_next_build">Update build</string>
+    <string name="uc_label_size">Download size</string>
+    <string name="uc_label_release_date">Release date</string>
+    <string name="uc_label_security_patch">Security patch</string>
+    <string name="uc_label_source">Source</string>
+    <string name="uc_label_os_version">OS version</string>
+    <string name="uc_label_build_number">Build number</string>
+    <string name="uc_label_last_update">Last updated</string>
+    <string name="uc_label_last_checked">Last checked</string>
+    <string name="uc_label_device_channel">Device &amp; channel</string>
+
+    <string name="uc_size_unknown">Calculating…</string>
+    <string name="uc_just_now">Just now</string>
+    <string name="uc_never">Never</string>
+    <string name="uc_saved_for_later">Update saved on device. You can install it anytime.</string>
+    <string name="uc_restart_confirm_title">Restart device now?</string>
+    <string name="uc_restart_confirm_message">Your device will restart immediately to apply the installed GraphiumOS update.</string>
+    <string name="uc_scheduled_restart_today">Scheduled to restart today at %1$s</string>
+    <string name="uc_scheduled_restart_tomorrow">Scheduled to restart tomorrow at %1$s</string>
+    <string name="uc_scheduled_restart_toast">Device scheduled to restart at %1$s</string>
+    <string name="uc_scheduled_restart_cancelled">Scheduled restart cancelled</string>
+    <string name="uc_download_failed">Download failed. Check your connection and try again.</string>
+    <string name="uc_download_cancelled">Download cancelled</string>
+
+    <!-- Local & LAN Updates sub-settings -->
+    <string name="local_updates_title">Local &amp; LAN updates</string>
+    <string name="local_updates_summary">Auto-check on Wi-Fi, local ZIP and URL updates</string>
+    <string name="local_updates_wifi_category">Wi-Fi &amp; local network</string>
+    <string name="local_updates_manual_category">Manual packages</string>
+    <string name="auto_check_wifi_title">Auto-check on Wi-Fi</string>
+    <string name="auto_check_wifi_summary_on">Automatically check for LAN and channel updates when Wi-Fi connects or changes</string>
+    <string name="auto_check_wifi_summary_off">Only check for updates manually or on the background schedule</string>
+    <string name="scan_local_now_title">Scan local network now</string>
+    <string name="scan_local_now_summary">Search your current Wi-Fi network for a local update server</string>
+    <string name="install_local_update_title">Install local update</string>
+    <string name="install_local_update_summary">Select a signed OTA .zip package from device storage</string>
+    <string name="install_url_update_title">Download update from URL</string>
+    <string name="install_url_update_summary">Download an OTA package from a custom HTTP or HTTPS URL</string>
+    <string name="clear_saved_update_title">Clear saved update package</string>
+    <string name="clear_saved_update_summary">Remove downloaded package (%1$s) from storage</string>
+    <string name="clear_saved_update_done">Saved update package removed</string>
+    <string name="local_copying_update">Preparing local update package…</string>
+    <string name="notification_channel_available">Available updates</string>
+    <string name="notification_available_title">System update available</string>
+    <string name="notification_available_text">GraphiumOS %1$s%2$s is ready to download</string>
 </resources>

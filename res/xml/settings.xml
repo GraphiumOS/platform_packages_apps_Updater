@@ -5,6 +5,11 @@
             app:summary="@string/check_for_updates_summary"
             app:iconSpaceReserved="false" />
 
+    <Preference app:key="local_update_settings"
+            app:title="@string/local_updates_title"
+            app:summary="@string/local_updates_summary"
+            app:iconSpaceReserved="false" />
+
     <PreferenceCategory app:title="@string/settings_header"
             app:allowDividerAbove="false"
             app:allowDividerBelow="false"
