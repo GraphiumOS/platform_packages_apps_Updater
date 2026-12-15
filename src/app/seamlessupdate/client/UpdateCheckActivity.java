@@ -103,8 +103,14 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
     private TextView mDeviceChannel;
 
     private volatile boolean mChecking = false;
-    private volatile boolean mDownloading = false;
-    private AtomicBoolean mDownloadCancelled;
+    // Download state is static so the download survives the activity being destroyed (back press)
+    // and a new instance can re-attach to it.
+    private static volatile boolean sDownloading = false;
+    private static volatile AtomicBoolean sDownloadCancelled;
+    private static volatile LanUpdate.Offer sDownloadOffer;
+    private static volatile int sDownloadPct = 0;
+    private static volatile String sDownloadSub;
+    private static volatile UpdateCheckActivity sActive;
     @Nullable private LanUpdate.Offer mCurrentOffer;
     @Nullable private String mCurrentWhatsNew;
 
@@ -174,20 +180,21 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
     @Override
     protected void onStart() {
         super.onStart();
+        sActive = this;
         UpdateStateBus.addListener(this);
     }
 
     @Override
     protected void onStop() {
         UpdateStateBus.removeListener(this);
+        if (sActive == this) sActive = null;
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
-        if (mDownloadCancelled != null) {
-            mDownloadCancelled.set(true);
-        }
+        // Do not cancel an in-flight download here: leaving the page must not stop it.
+        if (sActive == this) sActive = null;
         super.onDestroy();
     }
 
@@ -242,6 +249,10 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
         }
         if (UpdateStateBus.isActiveInstall()) {
             renderServiceState(UpdateStateBus.getCurrent());
+            return;
+        }
+        if (sDownloading && sDownloadOffer != null) {
+            showDownloadProgress(sDownloadOffer, sDownloadPct, sDownloadSub);
             return;
         }
         // Check if an already-downloaded OTA zip is waiting on disk ("Install later")
@@ -313,7 +324,7 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
     }
 
     private void startCheck() {
-        if (mChecking || mDownloading) return;
+        if (mChecking || sDownloading) return;
         mChecking = true;
         mCurrentOffer = null;
         mCurrentWhatsNew = null;
@@ -509,28 +520,35 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
                 .show();
     }
 
-    private void startDownload(LanUpdate.Offer offer) {
-        if (mDownloading) return;
-        mDownloading = true;
-        mDownloadCancelled = new AtomicBoolean(false);
-
+    private void showDownloadProgress(LanUpdate.Offer offer, int pct, @Nullable String sub) {
         mWaveView.setMode(UpdateWaveView.Mode.PROGRESS);
-        mWaveView.setProgress(0, getString(R.string.uc_stage_downloading));
+        mWaveView.setProgress(pct, getString(R.string.uc_stage_downloading));
         mStatusTitle.setText(R.string.uc_downloading_title);
-        mStatusSubtitle.setText(offer.sizeBytes > 0
+        mStatusSubtitle.setText(sub != null ? sub : (offer.sizeBytes > 0
                 ? "0 MB / " + Formatter.formatShortFileSize(this, offer.sizeBytes)
-                : getString(R.string.uc_size_unknown));
+                : getString(R.string.uc_size_unknown)));
         mScheduledBanner.setVisibility(View.GONE);
-
         hidePrimaryButton();
         showSecondaryButtons(getString(R.string.uc_cancel_download), v -> {
-            if (mDownloadCancelled != null) {
-                mDownloadCancelled.set(true);
+            final AtomicBoolean c = sDownloadCancelled;
+            if (c != null) {
+                c.set(true);
             }
         }, null, null);
+    }
+
+    private void startDownload(LanUpdate.Offer offer) {
+        if (sDownloading) return;
+        sDownloading = true;
+        sDownloadOffer = offer;
+        sDownloadPct = 0;
+        sDownloadSub = null;
+        final AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        sDownloadCancelled = cancelFlag;
+
+        showDownloadProgress(offer, 0, null);
 
         final Context appCtx = getApplicationContext();
-        final AtomicBoolean cancelFlag = mDownloadCancelled;
 
         new Thread(() -> {
             final ConnectivityManager cm = appCtx.getSystemService(ConnectivityManager.class);
@@ -550,11 +568,16 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
                         ? "  •  " + Formatter.formatShortFileSize(appCtx, bps) + "/s"
                         : "";
                 final String sub = downloadedStr + " / " + totalStr + speedStr;
-                mUi.post(() -> {
-                    if (!mDownloading || isFinishing() || isDestroyed()) return;
-                    mWaveView.setProgress(pct, getString(R.string.uc_stage_downloading));
-                    mStatusSubtitle.setText(sub);
-                });
+                sDownloadPct = pct;
+                sDownloadSub = sub;
+                final UpdateCheckActivity a = sActive;
+                if (a != null) {
+                    a.mUi.post(() -> {
+                        if (!sDownloading || a.isFinishing() || a.isDestroyed()) return;
+                        a.mWaveView.setProgress(pct, a.getString(R.string.uc_stage_downloading));
+                        a.mStatusSubtitle.setText(sub);
+                    });
+                }
             };
 
             if (network != null) {
@@ -569,24 +592,33 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
             final boolean wasCancelled = cancelFlag.get();
 
             if (success) {
-                UpdateStatusProvider.publishDownloaded(appCtx, offer, mCurrentWhatsNew, dest.length());
+                final UpdateCheckActivity a = sActive;
+                final String whatsNew = a != null ? a.mCurrentWhatsNew
+                        : Settings.getPreferences(appCtx)
+                                .getString(Settings.KEY_PENDING_UPDATE_WHATS_NEW, null);
+                UpdateStatusProvider.publishDownloaded(appCtx, offer, whatsNew, dest.length());
             }
 
-            mUi.post(() -> {
-                mDownloading = false;
-                if (isFinishing() || isDestroyed()) return;
+            sDownloading = false;
+            sDownloadOffer = null;
+            sDownloadSub = null;
+
+            final UpdateCheckActivity a = sActive;
+            if (a == null) return; // File stays on disk; page shows "downloaded" when reopened.
+            a.mUi.post(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
                 if (success) {
                     final LanUpdate.Offer readyOffer = new LanUpdate.Offer(
                             offer.isLan, offer.host, offer.port, offer.file, offer.timestamp,
                             offer.build, dest.length(), offer.incremental, offer.securityPatch,
                             offer.postBuild, offer.whatsNewFile, offer.sourceLabel);
-                    mCurrentOffer = readyOffer;
-                    showDownloaded(readyOffer, mCurrentWhatsNew);
+                    a.mCurrentOffer = readyOffer;
+                    a.showDownloaded(readyOffer, a.mCurrentWhatsNew);
                 } else if (wasCancelled) {
-                    Toast.makeText(this, R.string.uc_download_cancelled, Toast.LENGTH_SHORT).show();
-                    showAvailable(offer, mCurrentWhatsNew);
+                    Toast.makeText(a, R.string.uc_download_cancelled, Toast.LENGTH_SHORT).show();
+                    a.showAvailable(offer, a.mCurrentWhatsNew);
                 } else {
-                    showError(getString(R.string.uc_download_failed));
+                    a.showError(a.getString(R.string.uc_download_failed));
                 }
             });
         }, "update-wave-download").start();
@@ -605,7 +637,7 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
 
     @Override
     public void onStateChanged(UpdateStateBus.Snapshot snapshot) {
-        if (isFinishing() || isDestroyed() || mDownloading || mChecking) {
+        if (isFinishing() || isDestroyed() || sDownloading || mChecking) {
             return;
         }
         if (snapshot.stage == UpdateStateBus.Stage.IDLE) {
