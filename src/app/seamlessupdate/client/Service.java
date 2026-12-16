@@ -332,6 +332,12 @@ public class Service extends IntentService {
             boolean localUpdate =
                     intent.getBooleanExtra(EXTRA_LOCAL_UPDATE, false);
 
+            // Both would write the same package file.
+            if (!localUpdate && UpdateCheckActivity.isDownloading()) {
+                Log.d(TAG, "a download from the update page is running, returning early");
+                return;
+            }
+
             if (localUpdate) {
                 handleLocalUpdate();
                 return;

@@ -38,6 +38,11 @@
                 android:exported="false"
                 android:foregroundServiceType="specialUse" />
 
+        <service android:name=".DownloadService"
+                android:directBootAware="true"
+                android:exported="false"
+                android:foregroundServiceType="specialUse" />
+
         <service android:name=".PeriodicJob"
                 android:directBootAware="true"
                 android:permission="android.permission.BIND_JOB_SERVICE"

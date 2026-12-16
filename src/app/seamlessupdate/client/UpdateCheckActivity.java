@@ -114,6 +114,15 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
     @Nullable private LanUpdate.Offer mCurrentOffer;
     @Nullable private String mCurrentWhatsNew;
 
+    static boolean isDownloading() {
+        return sDownloading;
+    }
+
+    static void cancelDownload() {
+        final AtomicBoolean cancelled = sDownloadCancelled;
+        if (cancelled != null) cancelled.set(true);
+    }
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -252,6 +261,7 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
             return;
         }
         if (sDownloading && sDownloadOffer != null) {
+            bindOfferCard(sDownloadOffer);
             showDownloadProgress(sDownloadOffer, sDownloadPct, sDownloadSub);
             return;
         }
@@ -529,12 +539,8 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
                 : getString(R.string.uc_size_unknown)));
         mScheduledBanner.setVisibility(View.GONE);
         hidePrimaryButton();
-        showSecondaryButtons(getString(R.string.uc_cancel_download), v -> {
-            final AtomicBoolean c = sDownloadCancelled;
-            if (c != null) {
-                c.set(true);
-            }
-        }, null, null);
+        showSecondaryButtons(getString(R.string.uc_cancel_download), v -> cancelDownload(),
+                null, null);
     }
 
     private void startDownload(LanUpdate.Offer offer) {
@@ -549,6 +555,8 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
         showDownloadProgress(offer, 0, null);
 
         final Context appCtx = getApplicationContext();
+        // Keeps the download running after this page is left.
+        DownloadService.start(appCtx);
 
         new Thread(() -> {
             final ConnectivityManager cm = appCtx.getSystemService(ConnectivityManager.class);
@@ -568,6 +576,7 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
                         ? "  •  " + Formatter.formatShortFileSize(appCtx, bps) + "/s"
                         : "";
                 final String sub = downloadedStr + " / " + totalStr + speedStr;
+                if (pct != sDownloadPct) DownloadService.update(pct);
                 sDownloadPct = pct;
                 sDownloadSub = sub;
                 final UpdateCheckActivity a = sActive;
@@ -604,6 +613,9 @@ public class UpdateCheckActivity extends CollapsingToolbarBaseActivity
             sDownloadSub = null;
 
             final UpdateCheckActivity a = sActive;
+            // Only tell someone who isn't looking at the page, and not after a cancel.
+            DownloadService.finished(appCtx, a != null || wasCancelled ? 0
+                    : success ? R.string.uc_downloaded_title : R.string.uc_download_failed);
             if (a == null) return; // File stays on disk; page shows "downloaded" when reopened.
             a.mUi.post(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
